@@ -8,8 +8,6 @@ el agua, una cruz para el tocado y una línea sobre el barco cuando se hunde.
 Todo funciona **sin internet**: el reconocimiento de voz usa [Vosk](https://alphacephei.com/vosk/)
 y la voz que habla usa [Piper](https://github.com/OHF-Voice/piper1-gpl).
 
-![Partida en juego](docs/partida.png)
-
 ## Cómo funciona
 
 Cada turno sigue estos pasos:
@@ -45,14 +43,22 @@ hacer se explica en [Comunicación con el robot](#comunicación-con-el-robot-rap
 
 ## Requisitos
 
-- **Python 3.10 o superior**. Está probado con Python 3.13 en Linux (Ubuntu).
-- **Paquetes del sistema** (en Ubuntu/Debian):
-  ```bash
-  sudo apt install ffmpeg libportaudio2 python3-tk
-  ```
-  - `ffmpeg`: `hablar.py` usa `ffplay` para reproducir la voz.
-  - `libportaudio2`: la necesita `sounddevice` para acceder al micrófono.
-  - `python3-tk`: la ventana. Con conda ya viene incluida.
+- **Python 3.10 o superior**. Funciona en **Linux** (probado en Ubuntu con
+  Python 3.13) y en **Windows**.
+- **FFmpeg**: `hablar.py` usa `ffplay` para reproducir la voz.
+  - **Linux** (Ubuntu/Debian):
+    ```bash
+    sudo apt install ffmpeg libportaudio2 python3-tk
+    ```
+    `libportaudio2` la necesita `sounddevice` para el micrófono, y `python3-tk`
+    es para la ventana (con conda ya viene incluida).
+  - **Windows**:
+    ```powershell
+    winget install Gyan.FFmpeg
+    ```
+    Después, abrid una terminal nueva y comprobad que `ffplay -version`
+    funciona. En Windows no hace falta nada más: PortAudio viene con
+    `sounddevice` y tkinter con el instalador de Python.
 - **Micrófono y altavoces.**
 - Para jugar con el robot: un controlador ABB con el programa RAPID en marcha y
   conectado a la misma red que el ordenador. En un IRC5 hace falta la opción
@@ -67,7 +73,10 @@ cd <carpeta-del-repositorio>
 # Entorno (conda o venv, el que prefiráis)
 conda create -n servicios python=3.13
 conda activate servicios
-#   o bien:  python -m venv .venv && source .venv/bin/activate
+#   o bien, con venv:
+#     python -m venv .venv
+#     source .venv/bin/activate      (Linux)
+#     .venv\Scripts\activate         (Windows)
 
 python -m pip install -r requirements.txt
 
@@ -128,8 +137,6 @@ python voice_recognition.py   # solo el micrófono: imprime lo que entiende
 1. **Colocación.** Haz clic en el tablero para colocar cada barco (clic derecho
    para girarlo) o pulsa «Aleatorio». Con «Configurar partida» se eligen el
    tamaño del tablero (de 5×5 a 10×10) y los barcos.
-
-   ![Colocación de barcos](docs/colocacion.png)
 
 2. **Partida.** Pulsa «Empezar partida» y di una casilla: «a uno», «ce
    tres», «jota diez»... También puedes escribirla (`C3`) o hacer clic.
