@@ -1,0 +1,21 @@
+# Modelos de voz (grandes): se descargan con  python descargar_modelos.py
+vosk-model-small-es-0.42/
+vosk-model-*.zip
+es_ES-sharvard-medium.onnx
+es_ES-sharvard-medium.onnx.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editor
+.vscode/
+
+# Notas y copias de trabajo (no hacen falta para ejecutar el proyecto)
+notas
+aux.txt
+CAMBIOS_OTROS_ARCHIVOS.txt
+copia_con_estado_sistema/
+Capturas/

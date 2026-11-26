@@ -1,0 +1,5 @@
+# Dependencias de Python (probado con Python 3.13)
+# Además hacen falta: ffmpeg (ffplay), PortAudio y tkinter. Ver README.md
+vosk>=0.3.45            # reconocimiento de voz offline
+sounddevice>=0.5        # micrófono
+piper-tts>=1.3          # voz que dice "Agua", "Tocado", "Hundido"
