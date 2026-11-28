@@ -7,7 +7,7 @@ Archivos del proyecto:
     interfaz.py  -> ventana para colocar barcos y disparar (avisa al main)
     hablar.py    -> dice en voz alta "Agua", "Tocado", "Hundido"  (talk(texto))
     voice_recognition.py -> escucha la casilla que dice el jugador (Vosk, offline)
-    RAPID        -> el robot marca la casilla y responde "OK"
+    RAPID        -> Module1: el robot dibuja O / X / línea y responde "OK"
 
 El tablero es una MATRIZ:
     matriz[f][c] = 0       -> agua
@@ -55,11 +55,17 @@ MAX_OCUPACION = 0.4             # fracción máxima del tablero ocupada por barc
 
 LETRAS = "ABCDEFGHIJ"           # una letra por fila
 
-# Robot (RAPID espera la conexión con SocketBind/SocketListen/SocketAccept)
+# Robot: deben coincidir con el SocketBind del RAPID
+#   RobotStudio en este ordenador -> "127.0.0.1"
+#   Robot real                    -> IP del controlador (p. ej. "192.168.125.1")
 ROBOT_IP = "127.0.0.1"
-ROBOT_PUERTO = 1025
+ROBOT_PUERTO = 5500
 ESPERAR_OK_ROBOT = True         # esperar "OK" del robot tras cada orden
-ENVIAR_TAMANO_ROBOT = True      # al empezar, mandar "TABLERO,filas,columnas;"
+
+# Hasta dónde sabe dibujar el RAPID (procedimiento Parse_Cell):
+#   filas A..H (8) y columnas 1..11
+MAX_FILAS_ROBOT = 8
+MAX_COLUMNAS_ROBOT = 11
 
 # Tras el OK del robot, volver a escuchar automáticamente (si hay reconocimiento de voz)
 ESCUCHA_AUTOMATICA = True
@@ -297,6 +303,9 @@ def validar_config(filas, columnas, flota):
     """Devuelve None si la configuración es válida, o un texto con el problema."""
     if not (MIN_LADO <= filas <= MAX_LADO and MIN_LADO <= columnas <= MAX_LADO):
         return f"El tablero debe medir entre {MIN_LADO} y {MAX_LADO} por lado."
+    if filas > MAX_FILAS_ROBOT or columnas > MAX_COLUMNAS_ROBOT:
+        return (f"El robot solo puede dibujar hasta {MAX_FILAS_ROBOT} filas "
+                f"y {MAX_COLUMNAS_ROBOT} columnas.")
     for tipo, n in flota.items():
         if tipo not in TIPOS_BARCO:
             return f"Tipo de barco desconocido: {tipo}."
@@ -322,20 +331,18 @@ def validar_config(filas, columnas, flota):
 # ======================================================================
 class Robot:
     """
-    Mensajes que se envían (terminan en ';'):
-      "TABLERO,6,6;"         -> tamaño del tablero (al empezar la partida)
-      "C4,AGUA;"             -> punto en C4
-      "C4,TOCADO;"           -> X en C4
-      "C4,HUNDIDO,C2,C4;"    -> X en C4 y línea de C2 a C4 (todo el barco)
-      "FIN;"                 -> fin de la partida
-      "STOP;"                -> parada de emergencia (botón PARAR). No se espera
-                                respuesta y después se cierra la conexión.
-    Tras cada orden el robot responde "OK" cuando termina el movimiento.
+    Mensajes que entiende el RAPID de Module1 (sin ';' al final):
+      "C3,O"       -> círculo en C3 (agua)
+      "C3,X"       -> X en C3 (tocado)
+      "C1,-,C3"    -> X en C3 y línea de C3 a C1 (hundido)
+      "STOP"       -> el programa RAPID sale del bucle y cierra el socket
+    El robot responde "DIBUJANDO:<símbolo>" al empezar el movimiento y "OK"
+    al terminarlo. Si no entiende el mensaje responde "COMANDO INVALIDO".
     Sin conexión, funciona en modo simulación (solo imprime).
 
     notificar: si se le asigna una función notificar(evento, dato), se le avisa
     de cada mensaje ("enviando"/"simulado", mensaje), de la respuesta ("ok",
-    texto), de los errores ("error", texto) y del STOP ("stop", "STOP;").
+    texto), de los errores ("error", texto) y del STOP ("stop", "STOP").
     Se llama desde el hilo que envía, NO desde el de la ventana.
     """
 
@@ -353,7 +360,7 @@ class Robot:
 
     def conectar(self):
         """(Re)intenta conectar con RAPID. Devuelve True si lo consigue."""
-        self.cerrar()
+        self._cerrar_socket()       # sin STOP: solo se suelta la conexión vieja
         self._parado = False
         try:
             self.sock = socket.create_connection((self.ip, self.puerto), timeout=5)
@@ -374,6 +381,7 @@ class Robot:
                 print(f"[ROBOT] Error al avisar a la interfaz: {e}")
 
     def enviar(self, mensaje):
+        """Envía una orden y espera a que el robot termine de dibujar ("OK")."""
         print(f"[ROBOT] -> {mensaje}")
         sock = self.sock            # copia local: parar() puede poner self.sock a None
         if sock is None:
@@ -390,26 +398,56 @@ class Robot:
                     if not datos:
                         raise ConnectionError("El robot ha cerrado la conexión")
                     recibido += datos.decode("ascii", errors="ignore")
+                    if "INVALIDO" in recibido.upper():
+                        # La conexión sigue bien: el RAPID solo ha rechazado el mensaje
+                        self._avisar("error", f"el robot no ha entendido «{mensaje}»")
+                        raise RuntimeError(f"El robot no ha entendido «{mensaje}»")
                 print(f"[ROBOT] <- {recibido.strip()}")
+                recibido = "OK"     # llega junto a "DIBUJANDO:X": se muestra solo el OK
             self._avisar("ok", recibido.strip())
         except OSError as e:        # incluye ConnectionError
             if self._parado:        # la conexión la ha cortado el STOP: no es un fallo
                 return
-            self.cerrar()           # conexión rota: se pasa a modo simulación
+            self._cerrar_socket()   # conexión rota: se pasa a modo simulación
             self.detalle = f"Conexión perdida ({e})"
             self._avisar("error", str(e))
             raise
 
+    def marcar(self, f, c, resultado, barco=None):
+        casilla = coord_a_texto(f, c)
+        if resultado == "agua":
+            self.enviar(f"{casilla},O")
+        elif resultado == "tocado":
+            self.enviar(f"{casilla},X")
+        else:
+            # Hundido: "EXTREMO,-,ULTIMO" -> el RAPID pone una X en ULTIMO
+            # y traza la línea de ULTIMO a EXTREMO (todo el barco).
+            ini, fin = barco[0], barco[-1]
+            if (f, c) == fin:
+                extremo, ultimo = ini, fin
+            elif (f, c) == ini:
+                extremo, ultimo = fin, ini
+            else:
+                # Se ha hundido disparando en medio del barco: primero la X
+                # de esa casilla y luego la línea de punta a punta (la X que
+                # el RAPID repasa en la punta ya estaba dibujada).
+                self.enviar(f"{casilla},X")
+                extremo, ultimo = ini, fin
+            if self._parado:        # se ha pulsado PARAR entre los dos mensajes
+                return
+            self.enviar(f"{coord_a_texto(*extremo)},-,{coord_a_texto(*ultimo)}")
+
     def parar(self):
-        """Parada de emergencia: envía "STOP;" sin esperar respuesta y corta la
-        conexión (así se desbloquea cualquier espera de "OK"). Para seguir
-        usando el robot hay que pulsar «Reconectar robot»."""
-        print("[ROBOT] -> STOP;")
+        """Botón PARAR: envía "STOP" sin esperar respuesta y corta la conexión
+        (así se desbloquea cualquier espera de "OK"). El RAPID sale de su bucle,
+        así que para volver a usar el robot hay que reiniciar el programa RAPID
+        y pulsar «Reconectar robot»."""
+        print("[ROBOT] -> STOP")
         self._parado = True
         sock, self.sock = self.sock, None
         if sock is not None:
             try:
-                sock.sendall(b"STOP;")
+                sock.sendall(b"STOP")
             except OSError:
                 pass
             try:
@@ -418,26 +456,28 @@ class Robot:
                 pass
             sock.close()
             self.detalle = "Desconectado tras el STOP"
-        self._avisar("stop", "STOP;")
+        self._avisar("stop", "STOP")
 
-    def tamano(self, filas, columnas):
-        self.enviar(f"TABLERO,{filas},{columnas};")
-
-    def marcar(self, f, c, resultado, barco=None):
-        casilla = coord_a_texto(f, c)
-        if resultado == "hundido":
-            self.enviar(f"{casilla},HUNDIDO,{coord_a_texto(*barco[0])},"
-                        f"{coord_a_texto(*barco[-1])};")
-        else:
-            self.enviar(f"{casilla},{resultado.upper()};")
-
-    def fin(self):
-        self.enviar("FIN;")
+    def _cerrar_socket(self):
+        if self.sock is not None:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+        self.sock = None
 
     def cerrar(self):
-        if self.sock:
-            self.sock.close()
-        self.sock = None
+        """Al cerrar la ventana: envía STOP para que el programa RAPID termine."""
+        if self.sock is None:
+            return
+        print("[ROBOT] -> STOP")
+        try:
+            self.sock.sendall(b"STOP")
+            self.sock.settimeout(2)
+            print(f"[ROBOT] <- {self.sock.recv(64).decode('ascii', errors='ignore')}")
+        except OSError:
+            pass
+        self._cerrar_socket()
 
 
 # ======================================================================
@@ -580,12 +620,7 @@ class Partida:
         self.ui.escribir_log("=== Empieza la partida ===")
         self.ui.actualizar(self.tablero)
         self.ui.mostrar_mensaje("Pulsa 🎤, escribe una casilla (ej. B3) o haz clic.")
-        t = self.tablero
-        if ENVIAR_TAMANO_ROBOT:
-            self._en_segundo_plano(lambda: self.robot.tamano(t.filas, t.columnas),
-                                   self._siguiente_turno)
-        else:
-            self._siguiente_turno()
+        self._siguiente_turno()
 
     def nueva_partida(self):
         if self.ocupado:
@@ -649,7 +684,7 @@ class Partida:
         self._en_segundo_plano(self.robot.conectar, al_terminar)
 
     def parar(self):
-        """Botón PARAR: STOP; al robot, deja de escuchar y detiene la partida."""
+        """Botón PARAR: STOP al robot, deja de escuchar y detiene la partida."""
         self.detenida = True
         if voz is not None and hasattr(voz, "cancelar"):
             voz.cancelar()
@@ -659,7 +694,8 @@ class Partida:
         self.ui.terminar_escucha()
         self.ui.escribir_log("=== Partida detenida (STOP) ===")
         self.ui.actualizar(self.tablero)
-        self.ui.mostrar_mensaje("Partida detenida. Pulsa «Nueva partida» para empezar otra.")
+        self.ui.mostrar_mensaje("Partida detenida. Reinicia el programa RAPID, pulsa "
+                                "«Reconectar robot» y luego «Nueva partida».")
         self._mostrar_conexiones()
 
     def texto(self, texto):
@@ -707,7 +743,6 @@ class Partida:
             self.robot.marcar(f, c, resultado, barco)  # 2) robot marca y espera OK
             if fin and not self.detenida:
                 decir(f"Has hundido toda la flota en {n} disparos")
-                self.robot.fin()
 
         self._en_segundo_plano(trabajo, self._terminar if fin else self._siguiente_turno)
 
@@ -737,7 +772,7 @@ def arrancar():
     Partida(root, robot, interfaz)
 
     def cerrar():
-        robot.cerrar()
+        robot.cerrar()          # envía "STOP" para que el programa RAPID termine
         root.destroy()
 
     root.protocol("WM_DELETE_WINDOW", cerrar)

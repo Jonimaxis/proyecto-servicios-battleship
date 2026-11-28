@@ -21,7 +21,7 @@ Cada turno sigue estos pasos:
    registro de la partida y estado del robot y del micrófono.
 4. **Hablar** (`hablar.py`): se oye «Agua», «Tocado» o «Hundido».
 5. **Dibujar** (programa RAPID del robot): Python le manda la orden por un
-   socket TCP (por ejemplo `C3,TOCADO;`). El robot la dibuja y responde `OK`.
+   socket TCP (por ejemplo `C3,X`). El robot la dibuja y responde `OK`.
 6. Cuando llega el `OK`, se vuelve a escuchar la siguiente casilla.
 
 Si el robot no está conectado, el programa funciona en **modo simulación**: se
@@ -98,7 +98,7 @@ Todo se ajusta con constantes al principio de cada archivo.
 |---|---|
 | `ROBOT_IP`, `ROBOT_PUERTO` | Dirección del controlador. `127.0.0.1` sirve para RobotStudio en el mismo ordenador; para el robot real, poned su IP (en el puerto de servicio de un IRC5 es `192.168.125.1`). |
 | `ESPERAR_OK_ROBOT` | Esperar el `OK` del robot después de cada orden. |
-| `ENVIAR_TAMANO_ROBOT` | Mandar `TABLERO,filas,columnas;` al empezar la partida. |
+| `MAX_FILAS_ROBOT`, `MAX_COLUMNAS_ROBOT` | Hasta dónde sabe dibujar el RAPID (`Parse_Cell`): filas A–H y columnas 1–11. No se deja configurar un tablero más grande. |
 | `ESCUCHA_AUTOMATICA` | Volver a escuchar sola después de cada turno. |
 | `FILAS`, `COLUMNAS`, `FLOTA` | Partida por defecto. También se cambia desde la ventana, con «Configurar partida». |
 
@@ -146,8 +146,9 @@ python voice_recognition.py   # solo el micrófono: imprime lo que entiende
    - Qué está haciendo el robot y el último mensaje enviado a RAPID.
    - Lo que ha entendido Vosk («Has dicho: ce tres → C3»), la barra de volumen
      y la cuenta atrás de la escucha.
-4. **PARAR PARTIDA (STOP)**: envía `STOP;` al robot, deja de escuchar y detiene
-   la partida. Para volver a usar el robot: «Reconectar robot».
+4. **PARAR PARTIDA (STOP)**: envía `STOP` al robot, deja de escuchar y detiene
+   la partida. El programa RAPID sale de su bucle, así que para volver a usar el
+   robot hay que reiniciarlo y pulsar «Reconectar robot».
 5. **Pantalla completa**: **F11** o el botón del panel. **Esc** para salir. El
    tablero se agranda para ocupar la pantalla.
 
@@ -155,16 +156,18 @@ python voice_recognition.py   # solo el micrófono: imprime lo que entiende
 
 Python se conecta como **cliente TCP** a `ROBOT_IP:ROBOT_PUERTO`. El programa
 RAPID hace de servidor (`SocketCreate`, `SocketBind`, `SocketListen`,
-`SocketAccept`). Cada mensaje es texto ASCII terminado en `;`:
+`SocketAccept`) en `127.0.0.1:5500` (ver `Module1.mod`). Cada mensaje es
+texto ASCII **sin** `;` al final, que es lo que entiende `Process_Command`:
 
 | Mensaje | Significado | Respuesta |
 |---|---|---|
-| `TABLERO,8,10;` | Empieza la partida: tablero de 8 filas y 10 columnas | `OK` |
-| `C4,AGUA;` | Punto en C4 | `OK` |
-| `C4,TOCADO;` | Cruz en C4 | `OK` |
-| `C4,HUNDIDO,C2,C4;` | Cruz en C4 y línea de C2 a C4 (el barco entero) | `OK` |
-| `FIN;` | Fin de la partida | `OK` |
-| `STOP;` | Parada de emergencia | Ninguna: Python cierra la conexión |
+| `C4,O` | Círculo en C4 (agua) | `DIBUJANDO:O` y luego `OK` |
+| `C4,X` | Cruz en C4 (tocado) | `DIBUJANDO:X` y luego `OK` |
+| `C2,-,C4` | Cruz en C4 y línea de C4 a C2 (barco hundido) | `DIBUJANDO:-` y luego `OK` |
+| `STOP` | El RAPID sale del bucle y cierra el socket | `STOPING` |
+
+Si el RAPID no entiende un mensaje responde `COMANDO INVALIDO`; Python lo
+muestra como error en lugar de quedarse esperando el `OK`.
 
 Las filas son letras (A = primera fila) y las columnas números (1 = primera
 columna). Python espera el `OK` antes de mandar la siguiente orden.

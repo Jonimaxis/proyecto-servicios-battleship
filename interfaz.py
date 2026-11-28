@@ -41,7 +41,7 @@ Uso desde main.py:
         # "simulado", "C3,TOCADO;"  -> igual, pero en modo simulación
         # "ok",       "OK"          -> «OK recibido» y luego «Esperando orden»
         # "error",    texto         -> error en rojo (y luz del robot en rojo)
-        # "stop",     "STOP;"       -> partida detenida
+        # "stop",     "STOP"       -> partida detenida
         # "esperando"               -> «Esperando orden»
     ui.empezar_escucha(segundos, nivel)
         # Cuenta atrás y barra de volumen. nivel = función sin argumentos que
@@ -96,8 +96,16 @@ MS_COLA_HILOS = 30          # cada cuánto se atienden los avisos de otros hilos
 
 
 def describir_orden(mensaje):
-    """Traduce un mensaje para RAPID a texto: "C3,TOCADO;" -> "Dibujando cruz en C3"."""
+    """Traduce un mensaje para RAPID a texto: "C3,X" -> "Dibujando cruz en C3".
+    Entiende el formato del RAPID (C3,O / C3,X / C1,-,C3) y el antiguo (C3,TOCADO;)."""
     partes = [p.strip() for p in mensaje.strip().rstrip(";").split(",")]
+    # Formato del RAPID (Module1)
+    if len(partes) == 2 and partes[1].upper() == "O":
+        return f"Dibujando círculo en {partes[0]}"
+    if len(partes) == 2 and partes[1].upper() == "X":
+        return f"Dibujando cruz en {partes[0]}"
+    if len(partes) == 3 and partes[1] == "-":
+        return f"Dibujando cruz en {partes[2]} y tachando {partes[2]}–{partes[0]}"
     orden = partes[0].upper()
     if orden == "TABLERO" and len(partes) == 3:
         return f"Preparando tablero {partes[1]}×{partes[2]}"
@@ -378,7 +386,7 @@ class Interfaz:
                                    activebackground="#b71c1c", activeforeground="white",
                                    command=lambda: self._avisar("parar"))
         self.btn_parar.pack(anchor="w", pady=(18, 0))
-        tk.Label(sis, text="Envía STOP; al robot y detiene la partida.", fg="#666",
+        tk.Label(sis, text="Envía STOP al robot y detiene la partida.", fg="#666",
                  font=("Arial", 9)).pack(anchor="w")
 
         # --- Pantalla completa ---
@@ -431,7 +439,7 @@ class Interfaz:
             self.luz("robot", False, f"Conexión perdida ({dato})")
         elif evento == "stop":
             texto = "STOP enviado · partida detenida"
-            self._mostrar_rapid(dato or "STOP;", "Conexión cerrada tras el STOP")
+            self._mostrar_rapid(dato or "STOP", "Conexión cerrada tras el STOP")
         else:   # "esperando"
             texto = ("Esperando orden" if self._robot_conectado is not False
                      else "Modo simulación · esperando orden")
@@ -1191,8 +1199,8 @@ if __name__ == "__main__":
         partida["detenida"] = True
         if tablero().fase == "juego":
             tablero().fase = "fin"
-        print("[ROBOT simulado] -> STOP;")
-        ui.evento_robot("stop", "STOP;")
+        print("[ROBOT simulado] -> STOP")
+        ui.evento_robot("stop", "STOP")
         ui.terminar_escucha()
         ui.bloquear(False)
         ui.escribir_log("=== Partida detenida (STOP) ===")

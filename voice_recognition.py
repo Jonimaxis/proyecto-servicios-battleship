@@ -37,11 +37,11 @@ from pathlib import Path
 # --------------------------------------------------
 
 # Carpeta del modelo, junto a este archivo (funciona desde cualquier carpeta)
-MODELO = Path("vosk-model-small-es-0.42")
+MODELO = Path(__file__).resolve().parent / "vosk-model-small-es-0.42"
 
 # Micrófono: None = el predeterminado del sistema.
 # Para ver la lista y su número: python -m sounddevice
-DISPOSITIVO_ID = 4
+DISPOSITIVO_ID = None
 
 # Segundos que se escucha como máximo antes de rendirse
 TIEMPO_MAX_ESCUCHA = 10
