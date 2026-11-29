@@ -334,7 +334,7 @@ class Robot:
     Mensajes que entiende el RAPID de Module1 (sin ';' al final):
       "C3,O"       -> círculo en C3 (agua)
       "C3,X"       -> X en C3 (tocado)
-      "C1,-,C3"    -> X en C3 y línea de C3 a C1 (hundido)
+      "C2,-,C1,C3" -> X en C2 y línea de C1 a C3 (hundido)
       "STOP"       -> el programa RAPID sale del bucle y cierra el socket
     El robot responde "DIBUJANDO:<símbolo>" al empezar el movimiento y "OK"
     al terminarlo. Si no entiende el mensaje responde "COMANDO INVALIDO".
@@ -420,22 +420,12 @@ class Robot:
         elif resultado == "tocado":
             self.enviar(f"{casilla},X")
         else:
-            # Hundido: "EXTREMO,-,ULTIMO" -> el RAPID pone una X en ULTIMO
-            # y traza la línea de ULTIMO a EXTREMO (todo el barco).
+            # Hundido: "ULTIMO,-,EXTREMO1,EXTREMO2" -> el RAPID pone una X en la
+            # última casilla tocada y traza la línea de un extremo al otro.
+            # barco[0] y barco[-1] son siempre los extremos: casillas_de()
+            # devuelve las casillas ordenadas recorriendo la matriz.
             ini, fin = barco[0], barco[-1]
-            if (f, c) == fin:
-                extremo, ultimo = ini, fin
-            elif (f, c) == ini:
-                extremo, ultimo = fin, ini
-            else:
-                # Se ha hundido disparando en medio del barco: primero la X
-                # de esa casilla y luego la línea de punta a punta (la X que
-                # el RAPID repasa en la punta ya estaba dibujada).
-                self.enviar(f"{casilla},X")
-                extremo, ultimo = ini, fin
-            if self._parado:        # se ha pulsado PARAR entre los dos mensajes
-                return
-            self.enviar(f"{coord_a_texto(*extremo)},-,{coord_a_texto(*ultimo)}")
+            self.enviar(f"{casilla},-,{coord_a_texto(*ini)},{coord_a_texto(*fin)}")
 
     def parar(self):
         """Botón PARAR: envía "STOP" sin esperar respuesta y corta la conexión

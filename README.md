@@ -163,7 +163,7 @@ texto ASCII **sin** `;` al final, que es lo que entiende `Process_Command`:
 |---|---|---|
 | `C4,O` | Círculo en C4 (agua) | `DIBUJANDO:O` y luego `OK` |
 | `C4,X` | Cruz en C4 (tocado) | `DIBUJANDO:X` y luego `OK` |
-| `C2,-,C4` | Cruz en C4 y línea de C4 a C2 (barco hundido) | `DIBUJANDO:-` y luego `OK` |
+| `C3,-,C2,C5` | Cruz en C3 (el disparo que hunde) y línea de C2 a C5 (de punta a punta del barco) | `DIBUJANDO:-` y luego `OK` |
 | `STOP` | El RAPID sale del bucle y cierra el socket | `STOPING` |
 
 Si el RAPID no entiende un mensaje responde `COMANDO INVALIDO`; Python lo

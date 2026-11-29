@@ -97,15 +97,15 @@ MS_COLA_HILOS = 30          # cada cuánto se atienden los avisos de otros hilos
 
 def describir_orden(mensaje):
     """Traduce un mensaje para RAPID a texto: "C3,X" -> "Dibujando cruz en C3".
-    Entiende el formato del RAPID (C3,O / C3,X / C1,-,C3) y el antiguo (C3,TOCADO;)."""
+    Entiende el formato del RAPID (C3,O / C3,X / C2,-,C1,C3) y el antiguo (C3,TOCADO;)."""
     partes = [p.strip() for p in mensaje.strip().rstrip(";").split(",")]
     # Formato del RAPID (Module1)
     if len(partes) == 2 and partes[1].upper() == "O":
         return f"Dibujando círculo en {partes[0]}"
     if len(partes) == 2 and partes[1].upper() == "X":
         return f"Dibujando cruz en {partes[0]}"
-    if len(partes) == 3 and partes[1] == "-":
-        return f"Dibujando cruz en {partes[2]} y tachando {partes[2]}–{partes[0]}"
+    if len(partes) == 4 and partes[1] == "-":
+        return f"Dibujando cruz en {partes[0]} y tachando {partes[2]}–{partes[3]}"
     orden = partes[0].upper()
     if orden == "TABLERO" and len(partes) == 3:
         return f"Preparando tablero {partes[1]}×{partes[2]}"

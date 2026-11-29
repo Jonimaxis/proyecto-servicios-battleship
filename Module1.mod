@@ -10,9 +10,18 @@ MODULE Module1
     VAR socketdev clientSocket; ! Variable del socket cliente.
     VAR string socket_comand := ""; ! Variable para almacenar el comando recibido del cliente.
     
+    ! Mensajes que se reciben desde Python (sin ';' al final):
+    !   "C3,O"        -> Círculo en C3 (agua).
+    !   "C3,X"        -> X en C3 (tocado).
+    !   "C2,-,C1,C3"  -> X en C2 (último disparo) y línea de C1 a C3 (barco hundido).
+    !   "STOP"        -> Salir del bucle y cerrar el socket.
+    ! Respuestas: "DIBUJANDO:<símbolo>" al empezar, "OK" al terminar
+    ! o "COMANDO INVALIDO" si el mensaje no es válido.
+    
     PROC main()
         VAR robtarget target1; ! Variable para almacenar el punto 1 donde dibujar el símbolo.
-        VAR robtarget target2; ! Variable para almacenar el punto 2 donde dibujar el símbolo.
+        VAR robtarget target2; ! Variable para almacenar el primer extremo del barco hundido.
+        VAR robtarget target3; ! Variable para almacenar el segundo extremo del barco hundido.
         VAR string symbol; ! Variable para almacenar el símbolo a dibujar.
         VAR bool command_ok; ! Booleano para verificar que el comando recibido es válido.
         
@@ -25,7 +34,7 @@ MODULE Module1
         SocketBind serverSocket, "127.0.0.1", 5500; ! Conectar el servidor del socket con el puerto y la dirección IP.
         SocketListen serverSocket; ! Comenzar a escuchar mensajes.
         SocketAccept serverSocket, clientSocket, \Time:=WAIT_MAX; ! Aceptar conexiones entrantes.
-        TPWrite "Rob1: Conectado al srcipt de Python.";
+        TPWrite "Rob1: Conectado al script de Python.";
         ! ---------------------------------------------------
         
         Set doPaint; ! Activar la pintura en la simulación.
@@ -39,9 +48,9 @@ MODULE Module1
                 EXIT;
             ENDIF
             
-            Process_Command socket_comand, target1, target2, symbol, command_ok; ! Procesar el comando recibido.
+            Process_Command socket_comand, target1, target2, target3, symbol, command_ok; ! Procesar el comando recibido.
             
-            IF command_ok THEN ! Si el comando recibido no es válido.
+            IF command_ok THEN ! Si el comando recibido es válido.
                 SocketSend clientSocket \Str := "DIBUJANDO:" + symbol;
                 IF symbol = "X" THEN
                     Draw_X target1; ! Dibujar la posición como tocado.
@@ -50,8 +59,8 @@ MODULE Module1
                     Draw_O target1; ! Dibujar la posición como agua.
                 
                 ELSEIF symbol = "-" THEN
-                    Draw_X target2; ! Marcar la última posición del barco como tocado.
-                    Draw_Line target2, target1; ! Dibujar la línea de barco hundido.
+                    Draw_X target1; ! Marcar como tocado la última casilla disparada del barco.
+                    Draw_Line target2, target3; ! Dibujar la línea de barco hundido de extremo a extremo.
                 ENDIF
                 
                 MoveL Target_Home,v500,z100,Paint_Tool\WObj:=wobj0; ! Volver a la pose inicial.
@@ -71,8 +80,8 @@ MODULE Module1
 
     
     ! Función para procesar y descomponer los mensajes recibidos por sockets:
-    PROC Process_Command(string socket_command, INOUT robtarget target1, INOUT robtarget target2, INOUT string symbol, INOUT bool command_ok)
-        VAR string fields{3}; ! Array para almacenar los campos del comando (target1, symbol, target2).
+    PROC Process_Command(string socket_command, INOUT robtarget target1, INOUT robtarget target2, INOUT robtarget target3, INOUT string symbol, INOUT bool command_ok)
+        VAR string fields{4}; ! Array para almacenar los campos del comando (target1, symbol, target2, target3).
         VAR string current_char;
         VAR string current_field := "";
 
@@ -91,7 +100,7 @@ MODULE Module1
                 field_count := field_count + 1;
                 current_field := "";
 
-                IF field_count > 3 THEN ! Si hay más de 3 campos en el comando, terminar.
+                IF field_count > 4 THEN ! Si hay más de 4 campos en el comando, terminar.
                     TPWrite "Error: demasiados campos";
                     RETURN;
                 ENDIF
@@ -118,8 +127,8 @@ MODULE Module1
             ENDIF
 
         ELSEIF symbol = "-" THEN
-            IF field_count <> 3 THEN
-                TPWrite "Error: falta la segunda coordenada";
+            IF field_count <> 4 THEN
+                TPWrite "Error: faltan los extremos del barco";
                 RETURN;
             ENDIF
 
@@ -134,28 +143,36 @@ MODULE Module1
             RETURN;
         ENDIF
     
-        IF field_count = 3 THEN ! Convertir la segunda coordenada si existe.
+        IF field_count = 4 THEN ! Convertir los dos extremos del barco.
             Parse_Cell fields{3}, target2, cell_ok;
+            
+            IF NOT cell_ok THEN
+                RETURN;
+            ENDIF
+            
+            Parse_Cell fields{4}, target3, cell_ok;
             
             IF NOT cell_ok THEN
                 RETURN;
             ENDIF
         ELSE
             target2 := target1;
+            target3 := target1;
         ENDIF
 
         TPWrite "Coordenada 1: " + fields{1};
         TPWrite "Simbolo: " + symbol;
 
-        IF field_count = 3 THEN
-            TPWrite "Coordenada 2: " + fields{3};
+        IF field_count = 4 THEN
+            TPWrite "Extremo 1: " + fields{3};
+            TPWrite "Extremo 2: " + fields{4};
         ENDIF
         
         command_ok := TRUE;
     ENDPROC
 
     
-    ! Función para convetir los comandos a posiciones del tablero:
+    ! Función para convertir los comandos a posiciones del tablero:
     PROC Parse_Cell(string cell, INOUT robtarget target, INOUT bool cell_ok)
         VAR bool conversion_ok;
         VAR string row;
@@ -165,7 +182,7 @@ MODULE Module1
         VAR num column_num;
         cell_ok := FALSE;
         
-        IF StrLen(cell) < 2 OR StrLen(cell) > 4 THEN ! Comprobar la longitud de la coordenada:
+        IF StrLen(cell) < 2 OR StrLen(cell) > 3 THEN ! Comprobar la longitud de la coordenada (A1 .. H11):
             TPWrite "Error: coordenada no valida";
             RETURN;
         ENDIF
@@ -175,19 +192,15 @@ MODULE Module1
 
         conversion_ok := StrToVal(column, column_num); ! Convertir columna a numero.
         
-        IF column_num < 1 OR column_num > 11 THEN ! Comprobar que la columna está dentro del tablero.
-            TPWrite "Error: columna no valida";
-            RETURN;
-        ENDIF
-        
-        IF NOT conversion_ok OR column_num < 1 THEN ! Si la conversión no es válida, terminar.
+        ! Comprobar que la conversión es válida y que la columna está dentro del tablero (1..11):
+        IF NOT conversion_ok OR column_num < 1 OR column_num > 11 THEN
             TPWrite "Error: columna no valida";
             RETURN;
         ENDIF
 
         row_num := StrToByte(row\Char) - StrToByte("A"\Char); ! Convertir fila a numero.
         
-        IF row_num < 0 OR row_num > 7 THEN ! Comprobar que la fila está dentro del tablero.
+        IF row_num < 0 OR row_num > 7 THEN ! Comprobar que la fila está dentro del tablero (A..H).
             TPWrite "Error: fila no valida";
             RETURN;
         ENDIF
