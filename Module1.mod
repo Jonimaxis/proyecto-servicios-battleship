@@ -1,9 +1,5 @@
 MODULE Module1
     CONST robtarget Target_Home:=[[524.568949714,-0,501.500012978],[0.5,0,0.866025404,0],[0,0,0,0],[9E+09,9E+09,9E+09,9E+09,9E+09,9E+09]];
-    !CONST robtarget Target_Line_HL1:=[[43.5,13.5,0],[0,0,1,0],[-1,0,-1,0],[9E+09,9E+09,9E+09,9E+09,9E+09,9E+09]];
-    !CONST robtarget Target_Line_HR1:=[[43.5,343.5,0],[0,0,1,0],[0,0,0,0],[9E+09,9E+09,9E+09,9E+09,9E+09,9E+09]];
-    !CONST robtarget Target_Line_VD1:=[[283.5,43.5,0],[0,0,1,0],[-1,0,-1,0],[9E+09,9E+09,9E+09,9E+09,9E+09,9E+09]];
-    !CONST robtarget Target_Line_VU1:=[[13.499993707,43.500004251,-0.000049784],[-0.000000006,0,1,0.000000004],[-1,0,-1,0],[9E+09,9E+09,9E+09,9E+09,9E+09,9E+09]];
     CONST robtarget Target_00:=[[28.499993707,28.500004251,-0.000049784],[-0.000000006,0,1,0.000000004],[-1,0,-1,0],[9E+09,9E+09,9E+09,9E+09,9E+09,9E+09]];
     
     VAR socketdev serverSocket; ! Variable del servidor del socket para el protocolo TCP/IP.
@@ -12,7 +8,8 @@ MODULE Module1
     
     PROC main()
         VAR robtarget target1; ! Variable para almacenar el punto 1 donde dibujar el símbolo.
-        VAR robtarget target2; ! Variable para almacenar el punto 2 donde dibujar el símbolo.
+        VAR robtarget target2; ! Variable para almacenar el primer punto para trazar la línea de barco hundido.
+        VAR robtarget target3; ! Variable para almacenar el segundo punto para trazar la línea de barco hundido.
         VAR string symbol; ! Variable para almacenar el símbolo a dibujar.
         VAR bool command_ok; ! Booleano para verificar que el comando recibido es válido.
         
@@ -39,7 +36,7 @@ MODULE Module1
                 EXIT;
             ENDIF
             
-            Process_Command socket_comand, target1, target2, symbol, command_ok; ! Procesar el comando recibido.
+            Process_Command socket_comand, target1, target2, target3, symbol, command_ok; ! Procesar el comando recibido.
             
             IF command_ok THEN ! Si el comando recibido no es válido.
                 SocketSend clientSocket \Str := "DIBUJANDO:" + symbol;
@@ -50,8 +47,8 @@ MODULE Module1
                     Draw_O target1; ! Dibujar la posición como agua.
                 
                 ELSEIF symbol = "-" THEN
-                    Draw_X target2; ! Marcar la última posición del barco como tocado.
-                    Draw_Line target2, target1; ! Dibujar la línea de barco hundido.
+                    Draw_X target1; ! Marcar la última posición del barco como tocado.
+                    Draw_Line target2, target3; ! Dibujar la línea de barco hundido.
                 ENDIF
                 
                 MoveL Target_Home,v500,z100,Paint_Tool\WObj:=wobj0; ! Volver a la pose inicial.
@@ -71,8 +68,8 @@ MODULE Module1
 
     
     ! Función para procesar y descomponer los mensajes recibidos por sockets:
-    PROC Process_Command(string socket_command, INOUT robtarget target1, INOUT robtarget target2, INOUT string symbol, INOUT bool command_ok)
-        VAR string fields{3}; ! Array para almacenar los campos del comando (target1, symbol, target2).
+    PROC Process_Command(string socket_command, INOUT robtarget target1, INOUT robtarget target2, INOUT robtarget target3, INOUT string symbol, INOUT bool command_ok)
+        VAR string fields{4}; ! Array para almacenar los campos del comando (target1, symbol, target2, target3).
         VAR string current_char;
         VAR string current_field := "";
 
@@ -91,7 +88,7 @@ MODULE Module1
                 field_count := field_count + 1;
                 current_field := "";
 
-                IF field_count > 3 THEN ! Si hay más de 3 campos en el comando, terminar.
+                IF field_count > 4 THEN ! Si hay más de 4 campos en el comando, terminar.
                     TPWrite "Error: demasiados campos";
                     RETURN;
                 ENDIF
@@ -118,8 +115,8 @@ MODULE Module1
             ENDIF
 
         ELSEIF symbol = "-" THEN
-            IF field_count <> 3 THEN
-                TPWrite "Error: falta la segunda coordenada";
+            IF field_count <> 4 THEN
+                TPWrite "Error: numero de campos incorrecto";
                 RETURN;
             ENDIF
 
@@ -134,21 +131,28 @@ MODULE Module1
             RETURN;
         ENDIF
     
-        IF field_count = 3 THEN ! Convertir la segunda coordenada si existe.
+        IF field_count = 4 THEN ! Convertir los puntos de barco hundido si existe.
             Parse_Cell fields{3}, target2, cell_ok;
+            IF NOT cell_ok THEN
+                RETURN;
+            ENDIF
+            
+            Parse_Cell fields{4}, target3, cell_ok;
             
             IF NOT cell_ok THEN
                 RETURN;
             ENDIF
         ELSE
             target2 := target1;
+            target3 := target1;
         ENDIF
 
         TPWrite "Coordenada 1: " + fields{1};
         TPWrite "Simbolo: " + symbol;
 
-        IF field_count = 3 THEN
+        IF field_count = 4 THEN
             TPWrite "Coordenada 2: " + fields{3};
+            TPWrite "Coordenada 3: " + fields{4};
         ENDIF
         
         command_ok := TRUE;
